@@ -83,8 +83,10 @@ def main():
             except Exception as error:
                 failed += 1
                 print(jobs[job]["id"], "FAILED:", error)
-            if done % 25 == 0 or done == len(jobs):
-                print(done, "of", len(jobs), "done,", failed, "failed,", short, "shorter than expected")
+            if done % 10 == 0 or done == len(jobs):
+                elapsed = time.perf_counter() - start
+                remaining = elapsed / done * (len(jobs) - done)
+                print(done, "of", len(jobs), "done,", failed, "failed,", short, "shorter than expected; estimated time remaining:", round(remaining), "seconds")
 
     size = sum(p.stat().st_size for p in FRAMES.glob("*.npz"))
     print("Pictures take up", round(size / 1e9, 2), "GB")
