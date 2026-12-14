@@ -85,10 +85,20 @@ def main():
     else:
         count = len(videos)
     
+    selected = videos[:count]
+    already_complete = [
+        video for video in selected
+        if (FRAMES / (video["id"] + ".npz")).exists()
+    ]
+    pending = [
+        video for video in selected
+        if not (FRAMES / (video["id"] + ".npz")).exists()
+    ]
+
     failed = short = 0
-    prediction_start = None
+    processing_start = time.perf_counter()
     with ThreadPoolExecutor(WORKERS) as pool:
-         jobs = {pool.submit(process, v): v for v in videos[:count]}
+         jobs = {pool.submit(process, v): v for v in pending}
          for done, job in enumerate(as_completed(jobs), 1):
             try:
                 if job.result() > 2:
@@ -96,16 +106,11 @@ def main():
             except Exception as error:
                 failed += 1
                 print(jobs[job]["id"], "FAILED:", error)
-            if done == 620:
-                prediction_start = time.perf_counter()
             if done % 10 == 0 or done == len(jobs):
-                elapsed = time.perf_counter() - start
-                if prediction_start is not None and done > 60:
-                    remaining = (time.perf_counter() - prediction_start) / (done - 60) * (len(jobs) - done)
-                    estimate = round(remaining)
-                else:
-                    estimate = "calculating"
-                print(done, "of", len(jobs), "done,", failed, "failed,", short, "shorter than expected; estimated time remaining:", estimate, "seconds")
+                elapsed = time.perf_counter() - processing_start
+                remaining_jobs = len(jobs) - done
+                estimate = round(elapsed / done * remaining_jobs) if done else "calculating"
+                print(done, "of", len(jobs), "pending videos done,", len(already_complete), "already complete,", failed, "failed,", short, "shorter than expected; estimated time remaining:", estimate, "seconds")
 
     size = sum(p.stat().st_size for p in FRAMES.glob("*.npz"))
     print("Pictures take up", round(size / 1e9, 2), "GB")
