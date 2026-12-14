@@ -11,7 +11,7 @@ import cv2
 import numpy
 
 SIZE = (160, 90) # side of each screenshot
-WORKERS = 4 # How many videos to work simutaniously 
+WORKERS = 10 # How many videos to work simutaniously 
 
 VIDEOS = Path("videos")
 FRAMES = Path("frames")
@@ -31,20 +31,33 @@ def read_frames(path, duration):
     video = cv2.VideoCapture(str(path))
     pictures = []
     last = None
-    while len(pictures) < seconds and video.grab():
-        time = video.get(cv2.CAP_PROP_POS_MSEC) / 1000
-        ok, image = video.retrieve()
-        if not ok:
-            continue
-        last = image
-        while len(pictures) < seconds and time >= min(len(pictures) + 0.5, duration - 0.2):
-            pictures.append(cv2.resize(image, SIZE, interpolation=cv2.INTER_AREA))
-    video.release()
+    try:
+        while len(pictures) < seconds and video.grab():
+            now = video.get(cv2.CAP_PROP_POS_MSEC) / 1000
+            ok, image = video.retrieve()
+            if not ok:
+                continue
+            last = image
+            while len(pictures) < seconds and now >= min(len(pictures) + 0.5, duration - 0.2):
+                pictures.append(cv2.resize(image, SIZE, interpolation=cv2.INTER_AREA))
+    finally:
+        video.release()
     if last is None:
         raise ValueError("couldnt read shi")
     missing = seconds - len(pictures)
     pictures += [cv2.resize(last, SIZE, interpolation=cv2.INTER_AREA)] * missing
     return numpy.stack(pictures), missing
+
+def remove(path):
+    """Delete a file, retrys in event of an issue"""
+    for _ in range(10):
+        try:
+            path.unlink()
+            return
+        except PermissionError:
+            time.sleep(1)
+    print("Could not delete", path, "- leaving it for later")
+
 
 def process(video):
     """Compresses a small frame view, optimized"""
@@ -60,8 +73,7 @@ def process(video):
     with open(part, "wb") as file:
         numpy.savez_compressed(file, frames=frames)
     part.replace(output)
-    path.unlink()
-
+    remove(path)
     return missing
 
 def main():
@@ -84,7 +96,7 @@ def main():
             except Exception as error:
                 failed += 1
                 print(jobs[job]["id"], "FAILED:", error)
-            if done == 60:
+            if done == 580:
                 prediction_start = time.perf_counter()
             if done % 10 == 0 or done == len(jobs):
                 elapsed = time.perf_counter() - start
