@@ -96,7 +96,7 @@ def main():
             except Exception as error:
                 failed += 1
                 print(jobs[job]["id"], "FAILED:", error)
-            if done == 580:
+            if done == 620:
                 prediction_start = time.perf_counter()
             if done % 10 == 0 or done == len(jobs):
                 elapsed = time.perf_counter() - start
