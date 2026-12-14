@@ -74,6 +74,7 @@ def main():
         count = len(videos)
     
     failed = short = 0
+    prediction_start = None
     with ThreadPoolExecutor(WORKERS) as pool:
          jobs = {pool.submit(process, v): v for v in videos[:count]}
          for done, job in enumerate(as_completed(jobs), 1):
@@ -83,10 +84,16 @@ def main():
             except Exception as error:
                 failed += 1
                 print(jobs[job]["id"], "FAILED:", error)
+            if done == 60:
+                prediction_start = time.perf_counter()
             if done % 10 == 0 or done == len(jobs):
                 elapsed = time.perf_counter() - start
-                remaining = elapsed / done * (len(jobs) - done)
-                print(done, "of", len(jobs), "done,", failed, "failed,", short, "shorter than expected; estimated time remaining:", round(remaining), "seconds")
+                if prediction_start is not None and done > 60:
+                    remaining = (time.perf_counter() - prediction_start) / (done - 60) * (len(jobs) - done)
+                    estimate = round(remaining)
+                else:
+                    estimate = "calculating"
+                print(done, "of", len(jobs), "done,", failed, "failed,", short, "shorter than expected; estimated time remaining:", estimate, "seconds")
 
     size = sum(p.stat().st_size for p in FRAMES.glob("*.npz"))
     print("Pictures take up", round(size / 1e9, 2), "GB")
