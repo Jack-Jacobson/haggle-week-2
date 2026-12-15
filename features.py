@@ -1,0 +1,50 @@
+# Turn the pictures in numbers 
+import cv2
+import numpy
+
+def rolling_mean(x, radius):
+    """Average of each row with rows up to `radius` seconds before and after"""
+    total = numpy.cumsum(numpy.vstack([numpy.zeros((1, x.shape[1])), x]), axis = 0)
+    i = numpy.arrange(len(x))
+    start = numpy.maximum(i - radius, 0)
+    end = numpy.minimum(i + radius + 1, len(x))
+    return (total[end] - total[start]) / (end-start) [i:, None]
+
+def make_features(frames, duration):
+    n = len(frames)
+    pixels = frames.astype(numpy.float32) / 255
+    usual = numpy.median(pixels, axis=0)
+
+    #How cmuch hsa changed since the previous second
+    change = numpy.zeros(pixels.shape[:3], numpy.float32)
+    change[1:] = numpy.abs(numpy.diff(pixels, axis=0)).mean(axis=3)
+
+    hsv = numpy.stack([cv2.cvtColor(f, cv2.COLOR_BGR2HSV) for f in frames]).astype(numpy.float32) / 255
+
+    # AI ASSISTED:
+    basic = numpy.column_stack([
+        change.mean(axis=(1, 2)),                      # amount of change
+        (change > 0.1).mean(axis=(1, 2)),              # share of the screen that changed
+        numpy.abs(pixels - usual).mean(axis=(1, 2, 3)),   # how unusual this screen is
+        hsv[..., 1].mean(axis=(1, 2)),                 # how colorful
+        hsv[..., 2].mean(axis=(1, 2)),                 # how bright
+        pixels.std(axis=(1, 2)).mean(axis=1),          # contrast
+    ])
+
+    tiny = np.stack([cv2.resize(f, (8, 5), interpolation=cv2.INTER_AREA).ravel() for f in frames]) / 255
+
+    position = np.column_stack([
+        np.arange(n),                        # seconds since the start
+        np.arange(n)[::-1],                  # seconds until the end
+        np.arange(n) / n,
+        np.full(n, duration),
+    ])
+
+    return np.hstack([
+        basic,
+        basic - basic.mean(axis=0),          # compared with the rest of this video
+        rolling_mean(basic, 3),
+        rolling_mean(basic, 15),
+        position,
+        tiny,
+    ]).astype(np.float32)
