@@ -5,10 +5,10 @@ import numpy
 def rolling_mean(x, radius):
     """Average of each row with rows up to `radius` seconds before and after"""
     total = numpy.cumsum(numpy.vstack([numpy.zeros((1, x.shape[1])), x]), axis = 0)
-    i = numpy.arrange(len(x))
+    i = numpy.arange(len(x))
     start = numpy.maximum(i - radius, 0)
     end = numpy.minimum(i + radius + 1, len(x))
-    return (total[end] - total[start]) / (end-start) [i:, None]
+    return (total[end] - total[start]) / (end-start) [:, None]
 
 def make_features(frames, duration):
     n = len(frames)
@@ -31,20 +31,20 @@ def make_features(frames, duration):
         pixels.std(axis=(1, 2)).mean(axis=1),          # contrast
     ])
 
-    tiny = np.stack([cv2.resize(f, (8, 5), interpolation=cv2.INTER_AREA).ravel() for f in frames]) / 255
+    tiny = numpy.stack([cv2.resize(f, (8, 5), interpolation=cv2.INTER_AREA).ravel() for f in frames]) / 255
 
-    position = np.column_stack([
-        np.arange(n),                        # seconds since the start
-        np.arange(n)[::-1],                  # seconds until the end
-        np.arange(n) / n,
-        np.full(n, duration),
+    position = numpy.column_stack([
+        numpy.arange(n),                        # seconds since the start
+        numpy.arange(n)[::-1],                  # seconds until the end
+        numpy.arange(n) / n,
+        numpy.full(n, duration),
     ])
 
-    return np.hstack([
+    return numpy.hstack([
         basic,
         basic - basic.mean(axis=0),          # compared with the rest of this video
         rolling_mean(basic, 3),
         rolling_mean(basic, 15),
         position,
         tiny,
-    ]).astype(np.float32)
+    ]).astype(numpy.float32)
