@@ -42,7 +42,7 @@ def make_features(frames, duration):
 
     # info about cikirs in screen
     gray = pixels.mean(axis=3)
-    look = np.column_stack([
+    look = numpy.column_stack([
         (gray > 0.85).mean(axis=(1, 2)), # share that is mostly white
         (gray < 0.2).mean(axis=(1, 2)),  # share that is mostly black
         (numpy.abs(numpy.diff(gray, axis=2)) > 0.15).mean(axis(1, 2)), # fine detail
@@ -56,9 +56,9 @@ def make_features(frames, duration):
         rolling_mean(basic, 15),
         look,
         rolling_mean(look, 5),
-        np.tile(basic.mean(axis=0), (n, 1)), 
-        np.tile(look.mean(axis=0), (n, 1)),
-        np.tile(tiny.mean(axis=0), (n, 1)),
+        numpy.tile(basic.mean(axis=0), (n, 1)), 
+        numpy.tile(look.mean(axis=0), (n, 1)),
+        numpy.tile(tiny.mean(axis=0), (n, 1)),
         position,
         tiny,
     ]).astype(numpy.float32)
