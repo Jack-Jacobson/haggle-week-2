@@ -45,8 +45,8 @@ def make_features(frames, duration):
     look = numpy.column_stack([
         (gray > 0.85).mean(axis=(1, 2)), # share that is mostly white
         (gray < 0.2).mean(axis=(1, 2)),  # share that is mostly black
-        (numpy.abs(numpy.diff(gray, axis=2)) > 0.15).mean(axis(1, 2)), # fine detail
-        (numpy.abs(numpy.diff(gray, axis-1)) > 0.15).mean(axis=(1, 2)),
+        (numpy.abs(numpy.diff(gray, axis=2)) > 0.15).mean(axis=(1, 2)), # fine detail
+        (numpy.abs(numpy.diff(gray, axis=1)) > 0.15).mean(axis=(1, 2)),
     ])
 
     return numpy.hstack([
