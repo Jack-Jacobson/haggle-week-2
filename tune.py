@@ -1,4 +1,4 @@
-"""Tries smoothing the model's guesses before applying the cutoff. Needs cache/oof.joblib from train.py."""
+"""Tries smoothing the model's guesses before applying the cutoff."""
 import json
 from pathlib import Path
 
