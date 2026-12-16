@@ -3,3 +3,4 @@ train.json
 frames/
 preview/
 cache/
+__pycache__/

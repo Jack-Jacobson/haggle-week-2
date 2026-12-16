@@ -12,9 +12,9 @@ def rolling_mean(x, radius):
 
 def jump_sizes(tiny, k):
     """How different each second is from the k seconds before it and after it"""
-    i = numpy.arrange(len(tiny))
-    before =  numpy.abs(tiny - tiny[numpy.maximum(i - k, 0)]).mean(axis=1)
-    after = numpy.abs(tiny-tiny[numpy.minimum(i+l. len(tiny) - 1)]).mean(axis=1)
+    i = numpy.arange(len(tiny))
+    before = numpy.abs(tiny - tiny[numpy.maximum(i - k, 0)]).mean(axis=1)
+    after = numpy.abs(tiny - tiny[numpy.minimum(i + k, len(tiny) - 1)]).mean(axis=1)
     return before, after
 
 def make_features(frames, duration):
@@ -62,8 +62,8 @@ def make_features(frames, duration):
     rank = from_typical.argsort().argsort() / max(n -1, 1) # 0 = common, 1 = rare
     jumps = [x for k in (3, 10, 30) for x in jump_sizes(tiny, k)]
     relative = numpy.column_stack([from_typical, rank, from_typical - from_typical.mean(), *jumps])
-    vidoe_level = numpy.column_stack([
-        nuympy.full(n, from_typical.std()),
+    video_level = numpy.column_stack([
+        numpy.full(n, from_typical.std()),
         numpy.full(n, (from_typical > 0.1).mean()),
     ])
 
