@@ -1,4 +1,4 @@
-# Turn the pictures in numbers 
+# Turn the pictures in numbers
 import cv2
 import numpy
 

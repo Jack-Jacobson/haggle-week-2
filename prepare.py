@@ -39,11 +39,9 @@ def read_frames(path, duration):
             if not ok:
                 continue
             while len(pictures) < seconds and now >= min(len(pictures) + 0.5, duration - 0.2):
-                pictures.append(cv2.resize(image, SIZE, interpolation=cv2.INNER_AREA))
+                pictures.append(cv2.resize(image, SIZE, interpolation=cv2.INTER_AREA))
     finally:
         video.release()
-    if last is None:
-        raise ValueError("couldnt read shi")
     missing = seconds - len(pictures)
     pictures += [pictures[-1]] * missing
     return numpy.stack(pictures), missing
