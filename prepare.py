@@ -30,22 +30,22 @@ def read_frames(path, duration):
     seconds = math.ceil(duration)
     video = cv2.VideoCapture(str(path))
     pictures = []
-    last = None
     try:
         while len(pictures) < seconds and video.grab():
             now = video.get(cv2.CAP_PROP_POS_MSEC) / 1000
+            if now < min(len(pictures) + 0.5, duration - 0.2):
+                continue
             ok, image = video.retrieve()
             if not ok:
                 continue
-            last = image
             while len(pictures) < seconds and now >= min(len(pictures) + 0.5, duration - 0.2):
-                pictures.append(cv2.resize(image, SIZE, interpolation=cv2.INTER_AREA))
+                pictures.append(cv2.resize(image, SIZE, interpolation=cv2.INNER_AREA))
     finally:
         video.release()
     if last is None:
         raise ValueError("couldnt read shi")
     missing = seconds - len(pictures)
-    pictures += [cv2.resize(last, SIZE, interpolation=cv2.INTER_AREA)] * missing
+    pictures += [pictures[-1]] * missing
     return numpy.stack(pictures), missing
 
 def remove(path):
