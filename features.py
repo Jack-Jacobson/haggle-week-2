@@ -17,30 +17,6 @@ def jump_sizes(tiny, k):
     after = numpy.abs(tiny - tiny[numpy.minimum(i + k, len(tiny) - 1)]).mean(axis=1)
     return before, after
 
-def quiet_runs(quiet):
-    """For each second, how long is the quiet its in"""
-    out = numpy.zeros(len(quiet))
-    i = 0
-    while i < len(quiet):
-        if quiet[i]:
-            j = i
-            while j < len(quiet) and quiet[j]:
-                j+=1
-            out[i:j] = j - i
-            i = j
-        else:
-            i += 1
-    return out
-
-def quiet_so_far(quiet):
-    """For each second: how many quiet seconds have passed up to it"""
-    out = numpy.zeros(len(quiet))
-    count = 0
-    for i, q in enumerate(quiet):
-        count = count + 1 if q else 0
-        out[i] = count
-    return out
-
 def make_features(frames, duration):
     n = len(frames)
     pixels = frames.astype(numpy.float32) / 255
@@ -96,24 +72,9 @@ def make_features(frames, duration):
     bucket = levels[..., 0] * 9 + levels[..., 1]*3 + levels[..., 2]
     colors = numpy.stack([numpy.bincount(b.ravel(), minlength = 27) for b in bucket]) / bucket[0].size
 
-    movement = change.mean(axis=(1, 2))
-    if n > 1:
-        movement[0] = movement[1]
-    still = []
-
-    for limit in (0.001, 0.003, 0.01):
-        quiet = movement < limit
-        still += [
-            numpy.log1p(quiet_runs(quiet)), #length of still seconds
-            numpy.log1p(quiet_so_far(quiet)), #How long up until now
-            numpy.log1p(quiet_so_far(quiet[::-1])[::-1]), #how long after this
-            numpy.full(n, quiet.mean()), #Share of video that is still
-        ]
-    still = numpy.column_stack(still)
 
 
     return numpy.hstack([
-        still,
         relative,
         rolling_mean(relative, 5),
         rolling_mean(relative, 15),
