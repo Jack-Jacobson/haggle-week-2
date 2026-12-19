@@ -74,16 +74,22 @@ def main():
     X, y = np.vstack(X_list), np.concatenate(y_list)
 
     def new_model():
-        return HistGradientBoostingClassifier(
+        """Three models, ecah look at a random half of the features"""
+        return [HistGradientBoostingClassifier(
             learning_rate=0.03, max_iter=300, max_leaf_nodes=31,
-            min_samples_leaf=200, l2_regularization=1.0,
-            early_stopping=False, random_state=0)
+            min_samples_leaf=200, l2_regularization=1.0, max_features=0.5,
+            early_stopping=False, random_state=seed) for seed in (0, 1, 2)]
+        
+    def fit(models, X, y):
+        return [m.fit(X, y) for m in models]
+    
+    def predict(models, X):
+        return np.mean([m.predict_proba(X)[:, 1] for m in models], axis=0)
 
     guess = np.zeros(len(y))
     for number, (learn, test) in enumerate(GroupKFold(5).split(X, y, people), 1):
         print("Round", number, "of 5")
-        model = new_model().fit(X[learn], y[learn])
-        guess[test] = model.predict_proba(X[test])[:, 1]
+        guess[test] = predict(fit(new_model(), X[learn], y[learn]), X[test])
 
     guesses = np.split(guess, np.cumsum(lengths)[:-1])
     actual = [v["segments"] for v in videos]
@@ -102,7 +108,7 @@ def main():
                 CACHE / "oof.joblib")
 
     print("Training the final model on all videos...")
-    joblib.dump({"model": new_model().fit(X, y), "cutoff": float(cutoff)}, "model.joblib")
+    joblib.dump({"model": fit(new_model(), X, y), "cutoff": float(cutoff)}, "model.joblib")
     print("Saved model.joblib")
 
 

@@ -65,11 +65,13 @@ def main():
         videos = list(csv.DictReader(file))
  
     model = joblib.load(HERE / "model.joblib")["model"]
+    if not isinstance(models, list):
+        models = [models]
  
     def run(video):
         try:
             X = features_for(video, test_dir)
-            guess = model.predict_proba(X)[:, 1]
+            guess = numpy.mean([m.predict_proba(X)[:, 1] for m in models], axis=0)
             flags = smooth(guess, RADIUS) >= CUTOFF
             return to_segments(flags, float(video["duration"]))
         except Exception as error:          # never let one bad video sink the whole run
