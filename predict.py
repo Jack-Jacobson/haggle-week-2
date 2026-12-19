@@ -16,6 +16,16 @@ SIZE = (160, 90)
 RADIUS = 3
 CUTOFF = 0.18
 
+def smooth(g, radius):
+    """Average each second's probability with the `radius` seconds on each side."""
+    if radius == 0:
+        return g
+    total = numpy.concatenate([[0], numpy.cumsum(g)])
+    i = numpy.arange(len(g))
+    start = numpy.maximum(i - radius, 0)
+    end = numpy.minimum(i + radius + 1, len(g))
+    return (total[end] - total[start]) / (end - start)
+ 
 def to_segments(flags, duration):
     segments = []
     for i, flag in enumerate(flags):
@@ -39,7 +49,7 @@ def load_frames(folder, count):
             pictures.append(pictures[-1])       # missing second: repeat the last one
         else:
             pictures.append(cv2.resize(image, SIZE, interpolation=cv2.INTER_AREA))
-    return np.stack(pictures)
+    return numpy.stack(pictures)
  
  
 def features_for(video, test_dir):
