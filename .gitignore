@@ -4,3 +4,4 @@ frames/
 preview/
 cache/
 __pycache__/
+*.npz
