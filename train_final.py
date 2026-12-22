@@ -49,7 +49,7 @@ def main():
     print("5/5 finer layout")
     models["layout"] = classifier(numpy.hstack([X, layout]), y)
 
-    joblib.dump({"model": models["A"], "blend": models}, "model.joblib", compress=3)
+    joblib.dump({"blend": models}, "model.joblib", compress=3)
     print("Saved model.joblib")
 
 if __name__ == "__main__":
