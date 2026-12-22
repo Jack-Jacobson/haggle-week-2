@@ -1,6 +1,7 @@
 """Save one 448 px wide JPEG per second for every training video. Safe to stop and restart."""
 import json
 import math
+import random
 import sys
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -12,7 +13,7 @@ import joblib
 from prepare import download, remove
 
 STORE = Path("C:/haggle_frames")      # outside OneDrive, so it doesn't try to upload it all
-WORKERS = 10
+WORKERS = 4
 
 
 def read_jpegs(path, duration):
@@ -41,8 +42,15 @@ def read_jpegs(path, duration):
 
 def process(v):
     path = STORE / (v["id"] + Path(v["video_url"]).suffix)
-    if not path.exists():
-        download(v["video_url"], path)
+    for attempt in range(6):
+        if path.exists():
+            break
+        try:
+            download(v["video_url"], path)
+        except Exception:
+            if attempt == 5:
+                raise
+            time.sleep(2 ** attempt + random.random())
     jpegs = read_jpegs(path, v["duration"])
     part = STORE / (v["id"] + ".tmp")
     joblib.dump(jpegs, part)
@@ -63,8 +71,8 @@ def main():
         for done, job in enumerate(as_completed(jobs), 1):
             if job.exception():
                 failed += 1
-                print(jobs[job], "FAILED:", job.exception())
-            if done % 25 == 0 or done == len(jobs):
+                print(jobs[job], "FAILED:", job.exception(), flush=True)
+            if done % 5 == 0 or done == len(jobs):
                 left = (time.time() - start) / done * (len(jobs) - done) / 60
                 print(f"{done}/{len(jobs)} done, {failed} failed, about {left:.0f} min left", flush=True)
     saved = list(STORE.glob("*.joblib"))
