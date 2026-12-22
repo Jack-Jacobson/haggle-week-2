@@ -1,6 +1,7 @@
-"""AI ASSISTED. Averages five models, smooths, then applies a cutoff."""
+"""AI ASSISTED. Tree models on pixel and CLIP features, averaged, smoothed, then cut off."""
 import csv
 import sys
+import time
 from pathlib import Path
 
 import cv2
@@ -8,6 +9,7 @@ import joblib
 import numpy
 from joblib import Parallel, delayed
 
+from clip_parts import encode_sides, load_clip, team_extra
 from extra import extra_features
 from features import make_features
 
@@ -15,6 +17,7 @@ HERE = Path(__file__).resolve().parent
 SIZE = (160, 90)
 RADIUS = 3
 CUTOFF = 0.18
+TEAM_SHARE = 1.0       
 
 
 def smooth(g, radius):
@@ -45,7 +48,7 @@ def load_frames(folder, count):
         if image is None:
             if not pictures:
                 raise ValueError(f"no readable frames in {folder}")
-            pictures.append(pictures[-1])       # missing second: repeat the last one
+            pictures.append(pictures[-1])     
         else:
             pictures.append(cv2.resize(image, SIZE, interpolation=cv2.INTER_AREA))
     return numpy.stack(pictures)
@@ -54,46 +57,80 @@ def load_frames(folder, count):
 def features_for(video, test_dir):
     try:
         frames = load_frames(test_dir / "frames" / video["id"], int(video["frames"]))
-        return (make_features(frames, float(video["duration"])), *extra_features(frames))
+        return (make_features(frames, float(video["duration"])), *extra_features(frames), frames[::2])
     except Exception as error:
         print("skipping", video["id"], repr(error), file=sys.stderr)
         return None
 
 
-def blend(models, X, where, layout):
+def chance(model, X):
+    return model.predict_proba(X)[:, 1]
+
+
+def old_blend(models, X, where, layout):
     return numpy.mean([
-        models["A"].predict_proba(X)[:, 1],
+        chance(models["A"], X),
         numpy.clip(models["W"].predict(X), 0, 1),
-        numpy.mean([m.predict_proba(X)[:, 1] for m in models["PB"]], axis=0),
-        models["where"].predict_proba(numpy.hstack([X, where]))[:, 1],
-        models["layout"].predict_proba(numpy.hstack([X, layout]))[:, 1],
+        numpy.mean([chance(m, X) for m in models["PB"]], axis=0),
+        chance(models["where"], numpy.hstack([X, where])),
+        chance(models["layout"], numpy.hstack([X, layout])),
     ], axis=0)
+
+
+def team_blend(team, X):
+    return numpy.mean([chance(team["sides"], X), chance(team["seed"], X),
+                       numpy.mean([chance(m, X) for m in team["PB"]], axis=0),
+                       chance(team["hgb"], X), chance(team["cat"], X)], axis=0)
 
 
 def main():
     test_dir = HERE / "test"
     out_path = Path(sys.argv[1]) if len(sys.argv) > 1 else HERE / "predictions.csv"
     saved = joblib.load(HERE / "model.joblib")
-    if "blend" not in saved:
-        raise SystemExit("model.joblib is the old kind: run train_final.py")
+    if "team" not in saved:
+        raise SystemExit("model.joblib is the old kind: run train_sides.py")
     with open(test_dir / "videos.csv", newline="") as file:
         videos = list(csv.DictReader(file))
+    emb = numpy.load(test_dir / "embeddings.npz")
+    known = set(emb.files)
+    missing = sum(v["id"] not in known for v in videos)
+    if missing > 0.05 * len(videos):
+        raise SystemExit(f"{missing} of {len(videos)} videos have no embedding")
+    net = load_clip()
 
-    made = Parallel(n_jobs=-1)(delayed(features_for)(v, test_dir) for v in videos)
-    good = [(v, m) for v, m in zip(videos, made) if m is not None]
+    good, tiles, seconds = [], 0, 0.0
+    with Parallel(n_jobs=-1) as pool:
+        for at in range(0, len(videos), 64):         
+            group = videos[at:at + 64]
+            for v, made in zip(group, pool(delayed(features_for)(v, test_dir) for v in group)):
+                if made is None:
+                    continue
+                X, where, layout, frames = made
+                began = time.time()
+                sides = encode_sides(net, frames)
+                seconds += time.time() - began
+                tiles += 2 * len(frames)
+                extra = team_extra(emb[v["id"]] if v["id"] in known else None, sides, len(X),
+                                   float(v["duration"]), saved["pca_centre"], saved["pca_sides"])
+                good.append((v, X, where, layout, extra))
+            print(f"{at + len(group)}/{len(videos)} videos read", flush=True)
     failed = len(videos) - len(good)
     if not good or failed > 0.05 * len(videos):
         raise SystemExit(f"{failed} of {len(videos)} videos failed, see the errors above")
+    print(f"CLIP: {tiles / seconds:.0f} tiles a second. The full hidden set would take about "
+          f"{96_500 * seconds / tiles / 60:.0f} min")
 
-    X, where, layout = (numpy.vstack([m[k] for _, m in good]) for k in range(3))
-    guess = blend(saved["blend"], X, where, layout)
-    guesses = numpy.split(guess, numpy.cumsum([len(m[0]) for _, m in good])[:-1])
+    X, where, layout, extra = (numpy.vstack([g[k] for g in good]) for k in range(1, 5))
+    guess = team_blend(saved["team"], numpy.hstack([X, extra]))
+    if TEAM_SHARE < 1:
+        guess = TEAM_SHARE * guess + (1 - TEAM_SHARE) * old_blend(saved["blend"], X, where, layout)
+    guesses = numpy.split(guess, numpy.cumsum([len(g[1]) for g in good])[:-1])
 
     rows = 0
     with open(out_path, "w", newline="") as file:
         writer = csv.writer(file)
         writer.writerow(["id", "start", "end"])
-        for (video, _), g in zip(good, guesses):
+        for (video, *_), g in zip(good, guesses):
             for start, end in to_segments(smooth(g, RADIUS) >= CUTOFF, float(video["duration"])):
                 writer.writerow([video["id"], start, end])
                 rows += 1
