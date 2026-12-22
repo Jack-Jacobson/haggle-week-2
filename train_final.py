@@ -33,7 +33,7 @@ def main():
 
     print("2/5 windowed target")
     target = numpy.concatenate([smooth(part.astype(float), 2) for part in y_list])
-    models["w"] = HistGradientBoostingRegressor(**PARAMS, random_state=0).fit(X, target)
+    models["W"] = HistGradientBoostingRegressor(**PARAMS, random_state=0).fit(X, target)
 
     print("3/5 person-bagging")
     rng, names = numpy.random.default_rng(0), numpy.unique(people)
