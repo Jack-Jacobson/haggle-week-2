@@ -1,5 +1,4 @@
-"""AI ASSISTED, MOSTLY COPY AND PASTED FROM OTHER FILES"""
-
+"""AI ASSISTED. Averages five models, smooths, then applies a cutoff."""
 import csv
 import sys
 from pathlib import Path
@@ -9,6 +8,7 @@ import joblib
 import numpy
 from joblib import Parallel, delayed
 
+from extra import extra_features
 from features import make_features
 
 HERE = Path(__file__).resolve().parent
@@ -16,16 +16,15 @@ SIZE = (160, 90)
 RADIUS = 3
 CUTOFF = 0.18
 
+
 def smooth(g, radius):
-    """Average each second's probability with the `radius` seconds on each side."""
-    if radius == 0:
-        return g
     total = numpy.concatenate([[0], numpy.cumsum(g)])
     i = numpy.arange(len(g))
     start = numpy.maximum(i - radius, 0)
     end = numpy.minimum(i + radius + 1, len(g))
     return (total[end] - total[start]) / (end - start)
- 
+
+
 def to_segments(flags, duration):
     segments = []
     for i, flag in enumerate(flags):
@@ -37,8 +36,8 @@ def to_segments(flags, duration):
         else:
             segments.append([i, end])
     return segments
- 
- 
+
+
 def load_frames(folder, count):
     pictures = []
     for i in range(count):
@@ -50,44 +49,56 @@ def load_frames(folder, count):
         else:
             pictures.append(cv2.resize(image, SIZE, interpolation=cv2.INTER_AREA))
     return numpy.stack(pictures)
- 
- 
+
+
 def features_for(video, test_dir):
-    count = int(video["frames"])
-    frames = load_frames(test_dir / "frames" / video["id"], count)
-    return make_features(frames, float(video["duration"]))
- 
- 
+    try:
+        frames = load_frames(test_dir / "frames" / video["id"], int(video["frames"]))
+        return (make_features(frames, float(video["duration"])), *extra_features(frames))
+    except Exception as error:
+        print("skipping", video["id"], repr(error), file=sys.stderr)
+        return None
+
+
+def blend(models, X, where, layout):
+    return numpy.mean([
+        models["A"].predict_proba(X)[:, 1],
+        numpy.clip(models["W"].predict(X), 0, 1),
+        numpy.mean([m.predict_proba(X)[:, 1] for m in models["PB"]], axis=0),
+        models["where"].predict_proba(numpy.hstack([X, where]))[:, 1],
+        models["layout"].predict_proba(numpy.hstack([X, layout]))[:, 1],
+    ], axis=0)
+
+
 def main():
     test_dir = HERE / "test"
     out_path = Path(sys.argv[1]) if len(sys.argv) > 1 else HERE / "predictions.csv"
+    saved = joblib.load(HERE / "model.joblib")
+    if "blend" not in saved:
+        raise SystemExit("model.joblib is the old kind: run train_final.py")
     with open(test_dir / "videos.csv", newline="") as file:
         videos = list(csv.DictReader(file))
- 
-    models = joblib.load(HERE / "model.joblib")["model"]
-    if not isinstance(models, list):
-        models = [models]
- 
-    def run(video):
-        try:
-            X = features_for(video, test_dir)
-            guess = numpy.mean([m.predict_proba(X)[:, 1] for m in models], axis=0)
-            flags = smooth(guess, RADIUS) >= CUTOFF
-            return to_segments(flags, float(video["duration"]))
-        except Exception as error:          # never let one bad video sink the whole run
-            print("skipping", video["id"], error, file=sys.stderr)
-            return []
- 
-    results = Parallel(n_jobs=-1)(delayed(run)(v) for v in videos)
- 
+
+    made = Parallel(n_jobs=-1)(delayed(features_for)(v, test_dir) for v in videos)
+    good = [(v, m) for v, m in zip(videos, made) if m is not None]
+    failed = len(videos) - len(good)
+    if not good or failed > 0.05 * len(videos):
+        raise SystemExit(f"{failed} of {len(videos)} videos failed, see the errors above")
+
+    X, where, layout = (numpy.vstack([m[k] for _, m in good]) for k in range(3))
+    guess = blend(saved["blend"], X, where, layout)
+    guesses = numpy.split(guess, numpy.cumsum([len(m[0]) for _, m in good])[:-1])
+
+    rows = 0
     with open(out_path, "w", newline="") as file:
         writer = csv.writer(file)
         writer.writerow(["id", "start", "end"])
-        for video, segments in zip(videos, results):
-            for start, end in segments:
+        for (video, _), g in zip(good, guesses):
+            for start, end in to_segments(smooth(g, RADIUS) >= CUTOFF, float(video["duration"])):
                 writer.writerow([video["id"], start, end])
-    print(f"Wrote {out_path} for {len(videos)} videos")
- 
- 
+                rows += 1
+    print(f"Wrote {rows} stretches for {len(good)} videos ({failed} failed)")
+
+
 if __name__ == "__main__":
     main()
