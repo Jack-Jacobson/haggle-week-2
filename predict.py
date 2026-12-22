@@ -40,6 +40,14 @@ def to_segments(flags, duration):
             segments.append([i, end])
     return segments
 
+def fill_freezes(chance, X):
+    flags = chance >= CUTOFF
+    quiet = numpy.concatenate([[False], X[:, 111] < 0.001, [False]]).astype(int)
+    step =numpy.diff(quiet)
+    for start, end in zip(numpy.where(step == 1)[0], numpy.where(step == -1)[0]):
+        if end-start >= 10 and chance[start:end].mean()>= 0.10:
+            flags[start:end] = True
+    return flags
 
 def load_frames(folder, count):
     pictures = []
@@ -130,8 +138,9 @@ def main():
     with open(out_path, "w", newline="") as file:
         writer = csv.writer(file)
         writer.writerow(["id", "start", "end"])
-        for (video, *_), g in zip(good, guesses):
-            for start, end in to_segments(smooth(g, RADIUS) >= CUTOFF, float(video["duration"])):
+        for (video, pixels, *_), g in zip(good, guesses):
+            flags = fill_freezes(smooth(g, RADIUS), pixels)
+            for start, end in to_segments(flags, float(video["duration"])):
                 writer.writerow([video["id"], start, end])
                 rows += 1
     print(f"Wrote {rows} stretches for {len(good)} videos ({failed} failed)")
