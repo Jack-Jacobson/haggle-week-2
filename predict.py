@@ -16,7 +16,7 @@ from features import make_features
 HERE = Path(__file__).resolve().parent
 SIZE = (160, 90)
 RADIUS = 3
-CUTOFF = 0.18
+CUTOFF = 0.17
 TEAM_SHARE = 1.0       
 
 
@@ -45,7 +45,7 @@ def fill_freezes(chance, X):
     quiet = numpy.concatenate([[False], X[:, 111] < 0.001, [False]]).astype(int)
     step =numpy.diff(quiet)
     for start, end in zip(numpy.where(step == 1)[0], numpy.where(step == -1)[0]):
-        if end-start >= 10 and chance[start:end].mean()>= 0.10:
+        if end-start >= 10 and chance[start:end].mean()>= 0.15:
             flags[start:end] = True
     return flags
 
@@ -85,11 +85,15 @@ def old_blend(models, X, where, layout):
     ], axis=0)
 
 
-def team_blend(team, X):
-    return numpy.mean([chance(team["sides"], X), chance(team["seed"], X),
-                       numpy.mean([chance(m, X) for m in team["PB"]], axis=0),
-                       chance(team["hgb"], X), chance(team["cat"], X)], axis=0)
+def mix(preds):
+    p = numpy.clip(preds, 1e-6, 1 - 1e-6)
+    return 1 / (1 + numpy.exp(-numpy.log(p / (1 - p)).mean(axis=0)))
 
+
+def team_blend(team, X):
+    return mix([chance(team["sides"], X), chance(team["seed"], X),
+                numpy.mean([chance(m, X) for m in team["PB"]], axis=0),
+                chance(team["hgb"], X), chance(team["cat"], X)])
 
 def main():
     test_dir = HERE / "test"
