@@ -16,7 +16,7 @@ from features import make_features
 HERE = Path(__file__).resolve().parent
 SIZE = (160, 90)
 RADIUS = 3
-CUTOFF = 0.19
+CUTOFF = 0.21
 TEAM_SHARE = 1.0       
 
 

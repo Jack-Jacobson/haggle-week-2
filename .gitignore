@@ -7,3 +7,4 @@ __pycache__/
 *.npz
 check_ship.py
 *test.py
+*.txt
