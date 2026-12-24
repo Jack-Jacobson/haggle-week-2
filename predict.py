@@ -16,7 +16,7 @@ from features import make_features
 HERE = Path(__file__).resolve().parent
 SIZE = (160, 90)
 RADIUS = 3
-CUTOFF = 0.19
+CUTOFF = 0.21
 TEAM_SHARE = 1.0       
 
 
@@ -91,9 +91,10 @@ def mix(preds):
 
 
 def team_blend(team, X):
-    return mix([chance(team["sides"], X), chance(team["seed"], X),
-                numpy.mean([chance(m, X) for m in team["PB"]], axis=0),
-                chance(team["hgb"], X), chance(team["cat"], X)])
+    preds = numpy.array([chance(team["sides"], X), chance(team["seed"], X), numpy.mean([chance(m, X) for m in team["PB"]], axis=0), chance(team["hgb"], X), chance(team["cat"], X)])
+    p = numpy.clip(preds, 1e-6, 1- 1e-6)
+    weights = numpy.array([0.2, 0.3, 0.0, 0.3, 0.2])
+    return 1/(1+numpy.exp(-(weights @ numpy.log(p/(1-p)))))
 
 def main():
     test_dir = HERE / "test"
