@@ -91,10 +91,9 @@ def mix(preds):
 
 
 def team_blend(team, X):
-    preds = numpy.array([chance(team["sides"], X), chance(team["seed"], X), numpy.mean([chance(m, X) for m in team["PB"]], axis=0), chance(team["hgb"], X), chance(team["cat"], X)])
-    p = numpy.clip(preds, 1e-6, 1- 1e-6)
-    weights = numpy.array([0.2, 0.3, 0.0, 0.3, 0.2])
-    return 1/(1+numpy.exp(-(weights @ numpy.log(p/(1-p)))))
+    return mix([chance(team["sides"], X), chance(team["seed"], X),
+                numpy.mean([chance(m, X) for m in team["PB"]], axis=0),
+                chance(team["hgb"], X), chance(team["cat"], X)])
 
 def main():
     test_dir = HERE / "test"
@@ -145,8 +144,6 @@ def main():
         writer.writerow(["id", "start", "end"])
         for (video, pixels, *_), g in zip(good, guesses):
             flags = fill_freezes(smooth(g, RADIUS), pixels)
-            flags[:3] = numpy.logical_or.accumulate(flags[:3][::-1])[::-1]
-            flags[-3:] = numpy.logical_or.accumulate(flags[-3:])
             for start, end in to_segments(flags, float(video["duration"])):
                 writer.writerow([video["id"], start, end])
                 rows += 1
