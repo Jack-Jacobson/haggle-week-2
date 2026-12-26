@@ -7,7 +7,6 @@ from pathlib import Path
 import cv2
 import joblib
 import numpy
-from scipy.ndimage import gaussian_filter1d
 from joblib import Parallel, delayed
 
 from clip_parts import encode_sides, load_clip, team_extra
@@ -144,7 +143,7 @@ def main():
         writer = csv.writer(file)
         writer.writerow(["id", "start", "end"])
         for (video, pixels, *_), g in zip(good, guesses):
-            flags = fill_freezes(gaussian_filter1d(g, 2.0, mode="nearest"), pixels)
+            flags = fill_freezes(smooth(g, RADIUS), pixels)
             for start, end in to_segments(flags, float(video["duration"])):
                 writer.writerow([video["id"], start, end])
                 rows += 1
