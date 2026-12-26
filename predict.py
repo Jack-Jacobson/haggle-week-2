@@ -137,7 +137,7 @@ def main():
     guess = team_blend(saved["team"], numpy.hstack([X, extra]))
     if TEAM_SHARE < 1:
         guess = TEAM_SHARE * guess + (1 - TEAM_SHARE) * old_blend(saved["blend"], X, where, layout)
-    guesses = numpy.split(guess, numpy.cumsum([len(g[1]) for g in good])[:-1])
+        guesses = numpy.split(guess, numpy.cumsum([len(g[1]) for g in good])[:-1])
 
     rows = 0
     with open(out_path, "w", newline="") as file:
