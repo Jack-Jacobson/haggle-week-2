@@ -145,6 +145,8 @@ def main():
         writer.writerow(["id", "start", "end"])
         for (video, pixels, *_), g in zip(good, guesses):
             flags = fill_freezes(smooth(g, RADIUS), pixels)
+            flags[:3] = numpy.logical_or.accumulate(flags[:3][::-1])[::-1]
+            flags[:-3] = numpy.logical_or.accumulate(flags[-3:])
             for start, end in to_segments(flags, float(video["duration"])):
                 writer.writerow([video["id"], start, end])
                 rows += 1
