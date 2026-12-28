@@ -3,10 +3,10 @@ This is my entry to [Haggle](https://haggle.hackclub.com]). The input is a timel
 
 Best live score: **0.7106 F1**
 
-## How the Model Works
+# How the Model Works
 The model scores every second seperately. It gets context from features that describe the current second and the rest of th evideo. 
 
-### 1. Pixel Features
+## 1. Pixel Features
 Each frame is shrunk down to 160x9 (for optimization) and the model recieves 396 features of the video, including:
 - Activity: How much has changed since the last second, and how much of the sceen
 - Unusualness: How far off this second is fom the rest of the video, and how the jumps compare from 3, 10, and 30 seconds before and after
@@ -14,7 +14,7 @@ Each frame is shrunk down to 160x9 (for optimization) and the model recieves 396
 - Position: How far into the video it is, how much is left, how long the video is.
 - Context: A lot of these features are also averaged over nearby seconds and the whole video
 
-### 2. CLIP features 
+## 2. CLIP features 
 [CLIP, specifically a version of ViT-B-32](https://huggingface.co/laion/CLIP-ViT-B-32-laion2B-s34B-b79K) turns a picture into 512 numbers that describe whats in it. 
 I use: 
 - The numbers from the middle of the screen provided by Haggle
@@ -22,14 +22,15 @@ I use:
 
 [PCA (Principal component analysis)](https://www.ibm.com/think/topics/principal-component-analysis) then compresses the 512 numbers to 64 in the middle and 32 on either side. I added a [moving average](https://en.wikipedia.org/wiki/Moving_average), and meauseres of how different each moment is from the usual in the video and from seconds before and after.
 
-## Model team
-The below models are used in combination to give a probability that each second are off topic. The five votes are used in a [logistic mean](https://en.wikipedia.org/wiki/Logit) where probabilities are converrted to log-odds, averaged, and then converted back. All 5 models get the same 948 features (different numbers to describe whats going on) and return a liklihood that the second is off topic. They each learn differently, so they make differnet mistakes. The point of the team is that hopefully, we minimize mistakes by having many models with different strenghts and weaknesses. 
+# Model Team
+The below models are used in combination to give a probability that each second are off topic. All 5 models get the same 948 features (different numbers to describe whats going on) and return a liklihood that the second is off topic. They each learn differently, so they make differnet mistakes. The point of the team is that hopefully, we minimize mistakes by having many models with different strenghts and weaknesses. 
 
-### What is a tree model?
+## What is a tree model?
 All five models mentioned below are tree models. Understanding tree models are vital to understanding how my project works.
 
 The way tree models work are by buildinag huge amounts of small decision trees, one after another. Each decision tree asks a few yes/no questions (e.g "did less than 0.1 of the screen change?"), and changes the probability up or down of the second being marked as off topic very slightly. Each decision tree is called a tree, and each outcome is called a leaf. 
 
+## Models
 ### Models 1-2: LightGBM
 [LightGBM](https://lightgbm.org/) is a tree model, functioning as above. Each one has 500 trees with up to 31 outcomes each. 
 
@@ -52,6 +53,152 @@ This model is quite simular to LightGBM. The main difference is that it consider
 
 The biggest way it is different is because it generates symmetric trees. That means that at every level of a decision tree, it asks the same question. So at 6 levels, it asks 6 questions but has 64 different leaves. This lets each tree be more restricted, so it makes different mistakes. That is the goal of the model team. 
 
-### Boosting
+## Boosting
 
-All five build trees one at a time. So, they each correct errors from eachoither. Each correction is super small, meaning each tree can't influence anything that largely. 
+All five build trees one at a time. So, they each correct errors from eachoither. Each correction is super small, meaning each tree can't influence anything that largely.
+
+## Voting 
+The four person-bagged copies from model 3 are averaged first and counted as one vote. The five votes are used in a [logistic mean](https://en.wikipedia.org/wiki/Logit) where probabilities are converrted to log-odds, averaged, and then converted back. This system gives a confident "no" vote a lot more pull than a normal (aka plain) average. This ensures that one excited model can't raise a flag by itself.
+
+# What I Do with the Probabilities
+
+The task for this week wasn't only to find the probability that each second is off topic, but to find the stretchs of which the person is off topic. I do this with the following process:
+1. Average each second with up to 3 seconds on either side
+2. Flag seconds at a **17%** chance of being off or higher. This is a low cutoff, because our model maximises F1 instead of trying to be super accurate, where a higher floor would be implimented.
+3. **Frozen screens**: If nothing, or extremely little, changes for 10+ seconds, and the average probability is at least 15%, then flag the whole stretch of frozen screen
+4. Join neigbored flagged seconds into ros of start,end
+# How it Was Tested
+
+The thing that took the longest in this project was certainly testing ideas to see what is worth shipping. I tested nearly a 100 ideas, so I needed a realiable way to see what works. We recieved a json with 6,060 training videos from 424 people. I test it with **5-fold cross validation**. With the cross-validation I resampled people to see how often a change beat the current model, and compared new models with a change of random seed to ensure a good score wasn't because of luck.
+
+## 5-fold cross validation
+There are four basic steps to this.
+1. Split the data into 5 equalish parts, known as folds
+2. Train on 4 parts and test it on the remaining one
+3. Repeat 5 times so each part is tested once
+4. Combine the results into a score.
+
+Mine is grouped by person. All of one person's videos go into the same fold, that way the model is never tested on someone it trained on. This ensures it cant score well because it recognized someone's setup. You can read more about cross-validation [here](https://scikit-learn.org/stable/modules/cross_validation.html).
+
+# What did and didn't work
+As previosuly mentioned, I tried A LOT of things to improve my model overtime. While occasionaly one thing worked, most things didn't. The below is a non-exhaustive list of things that worked and didn't. The vast majority of improvements were very tiny. I am unable to provide explenations of what each one exactly was in more detail or why it didn't work because if the quantity, however DM me on Slack (@jack jacobson) to get more info on any specific few.
+
+### What Worked:
+- Pixel features
+  - Comparing each second with its own video
+  - Motion areas
+  - Finer layout
+- CLIP and other vision
+  - CLIP on left and right sides
+- Models
+  - CatBoost being added gave an early benefit
+  - Blending the tree modles
+- Post-Model
+  - Smoothing
+  - Cutoff training
+  - Logit average
+
+### What Didn't:
+- Pixel Features
+  - Color histograms
+  - Frozen-screen run lengths
+  - Motion blocks shapes
+  - Removing color and layout
+  - Tiny movmenets in frames during movements
+  - Long, past-only or future-only windows
+- CLIP and other vision
+  - Center emveddings alone
+  - Scene-changing features
+  - Linear CLIP score
+  - Bigger side views
+  - Side views every second as opposed to every other
+  - Whole screen squashed
+  - CLIP word prompts
+  - Stronger CLIP
+  - Keeping more of or removing more of CLIP
+  - [DinoV2](https://dinov2.metademolab.com/)
+  - Fine-tuned [ResNet18](https://docs.pytorch.org/vision/main/models/generated/torchvision.models.resnet18.html)
+- Models
+  - Neural Networks 
+    - [GRU](https://en.wikipedia.org/wiki/Gated_recurrent_unit)
+    - Several small and sequence networks
+    - Linear networks
+  - Nearest neighbers
+  - Other trees
+    - [ExtraTrees](https://www.geeksforgeeks.org/machine-learning/ml-extra-tree-classifier-for-feature-selection/)
+    - [Random Forest](https://en.wikipedia.org/wiki/Random_forest)
+    - [XGBoost](https://en.wikipedia.org/wiki/XGBoost)
+    - other [CatBoost](https://catboost.ai/docs/en/) varients
+    - [DART](https://xgboost.readthedocs.io/en/latest/tutorials/dart.html)
+    - [GOSS](https://www.geeksforgeeks.org/machine-learning/lightgbm-boosting-algorithms/)
+    - Straight-line leaves
+  - Tree settings
+    - size
+    - learning rate
+    - leaf minimum
+    - columns per tree
+    - catious trees
+    - memorising trees
+  - Picking the best team from every model
+- New columns
+  - Minus video average
+  - Minus local average
+  - App switching
+  - Current Screen
+  - Activity Timing
+  - Screen seen before
+  - How often screen returns
+  - Screen types
+  - Rank within video
+  - Similar screens from others
+  - Video or game window detection
+- Video, person and context
+  - Video-level predictor
+  - Person context
+    - True person context
+  - Labels as a feature
+  - Seperate experts for short and long videos
+  - Seperate experts for moving and still screens
+  - Second-stage judge of each stretch
+- Labels and Training Data
+  - Dropping short stretches
+  - Dropping suspicous videos
+  - Half weight for clean videos
+  - Equal weight per person
+  - Triple weight for marked seconds
+  - Windows and partial-second targets
+  - Trusting edges or confident mistakes less
+  - Treating idle and active off-topic differently
+  - Video slices, pasted clips, left and right swap
+  - Learning from test batch
+- Post Model
+  - Waiting before flagging a tree
+  - Smoothing over similar screens
+  - Bell, median, lopsided, and two-length smooothing
+  - Time shiftts, grow, shrink, drop, HMM
+  - Two thresholds, edge-snapping, sub-second edges
+  - Cutoffs by length, source, position, or screen type
+  - Adjusting by video average, peak, or model disagreement
+
+# How To Run
+The below requires good internet, a Windows PC, and a GPU of sorts. 
+1. Clone the repo (obv):
+   ```
+   git clone https://github.com/Jack-Jacobson/haggle-week-2.git
+   cd haggle-week-2
+   ```
+2. Download embeddings.npz and train.json into the haggle-week-2 folder from [Haggle](https://haggle.hackclub.com/competitions/caught-slacking/data/)
+3. Run the following in order, it will take a while
+```
+python prepare.py #Downloads videos and gets frames
+python train_final.py #Gets pixel features and an early blend
+python embed_sides_small.py #CLIP on screen sides
+python train_sides.py #Trains the five finalized models
+```
+# AI Use
+Throughout this project I have used a limited amount of AI for debugging and coming up with ideas to try when I was stuck. I fully understand everything in my codebase as shown above, and have marked in the code where AI was used for the most part. 
+
+Very little agent work was done in this codebase.
+
+# License
+This project is licensed under the [GNU General Public License v3.0](https://www.gnu.org/licenses/quick-guide-gplv3.html)
