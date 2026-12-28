@@ -4,7 +4,7 @@ This is my entry to [Haggle](https://haggle.hackclub.com). The input is a timela
 Best live score: [**0.7106 F1**](https://haggle.hackclub.com/ships/4631170897/)
 ![](https://cdn.hackclub.com/01a2b9ff-59a3-77ec-b0c7-77b192c3e864/image.png)
 
-# How the Model Works
+# How the Model I Built Works
 The model scores every second separately. It gets context from features that describe the current second and the rest of the video. 
 
 ![](https://cdn.hackclub.com/01a2ba08-72d1-7dd4-9b1c-21c9ee9202a2/image.png)
@@ -206,6 +206,21 @@ The below requires good internet, a Windows PC, and a GPU of sorts.
    python embed_sides_small.py #CLIP on screen sides
    python train_sides.py #Trains the five finalized models
    ```
+
+# Where Time Was Spent
+
+From most to least time spent:
+- Testing ideas and running experiments
+  - By far the biggest part, I tested over 100 ideas, all of which ran locally on my hardware with some ideas taking over an hour for me to see if they did anything. Testing and running was the biggest time spent
+- Downloading data and embedding
+  - The longest single process to run, taking almost a full day on my home wifi and hardware especially considering I had to rerun it more than once
+- Debugging
+  - Errors popped up in shipping, testing, and training
+- Training
+  - Training, while less time-consuming than testing ideas, took a whjile as well. This also incliudes putting together the scripts used for scoring.
+- Documentation
+  - This readme took a while lowk
+  
 # AI Use
 Throughout this project I have used a limited amount of AI for debugging and coming up with ideas to try when I was stuck. I fully understand everything in my codebase as shown above, and have marked in the code where AI was used for the most part. 
 
